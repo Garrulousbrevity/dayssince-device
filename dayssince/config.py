@@ -25,6 +25,12 @@ WEEKEND_DAYS = (5, 6)
 WATCH_INTERVAL_SECONDS = 60
 WATCH_PULL_INTERVAL_SECONDS = 300  # git pull every ~5 min while plugged
 WEBHOOK_PORT = 8321  # any POST here (LAN only) triggers an immediate pull
+REPORT_INTERVAL_SECONDS = 300  # fleet-log check-in while plugged (every battery wake checks in too)
+
+# HQ fleet-log check-in (dayssince/fleetlog.py). The credential lives only on
+# the Pi; without the file, check-ins are skipped.
+FLEET_LOG_ENV = os.environ.get("DAYSSINCE_FLEET_LOG_ENV", "/home/pi/.secrets/fleet-log.env")
+BATTERY_ALERT_PCT = 20  # HQ reads below this (on battery) as Degraded
 
 # Minimum seconds of headroom when picking the next RTC alarm, so a slot that's
 # about to pass isn't scheduled while we're still shutting down.

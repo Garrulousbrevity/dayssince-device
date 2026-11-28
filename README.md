@@ -108,6 +108,17 @@ if nothing changed, so the button doubles as "show me it's alive and current":
 `state.json` records `last_wake_reason` (`alarm` / `manual` / `restart`) for
 forensics, since the Pi's journal is volatile.
 
+**Check-in to HQ** (`dayssince/fleetlog.py`): every battery wake (last thing
+before shutdown) and every 5 minutes while plugged in, the launcher posts one
+`machine-stats` entry to the HQ fleet log: battery %, plugged or battery, the
+count shown, what the panel did (`flashed` / `unchanged` / `failed` /
+`fetch-failed`), disk/memory/load/uptime, and **`next_report_by`**: the alarm
+it just armed, or ~6 minutes out while plugged in. HQ's health poller judges
+the device by that promise: a report more than 30 minutes overdue reads Down
+(a missed wake, a hang, a dead battery), a promised overnight gap reads
+Asleep, battery under `BATTERY_ALERT_PCT` (20) on battery or a failed draw
+reads Degraded. A failure here never delays shutdown.
+
 **Emergency hold**: `touch /boot/firmware/dayssince-hold` (from SSH, or by
 mounting the SD card) makes the launcher exit without flashing or shutting
 down.
@@ -124,7 +135,18 @@ sudo ./install.sh
 ```
 
 The repo is public and read-only on the device — there are no secrets here;
-the GraphQL read requires no auth.
+the GraphQL read requires no auth. The one secret lives only on the Pi: the
+fleet-log credential for service account `svc-whiteboard-pi` at
+`/home/pi/.secrets/fleet-log.env` (mode 600, owner pi). From Mother Brain,
+which keeps the staged copy:
+
+```bash
+ssh whiteboard-pi 'mkdir -p -m 700 ~/.secrets'
+scp ~/.secrets/whiteboard-pi-fleet-log.env whiteboard-pi:.secrets/fleet-log.env
+ssh whiteboard-pi 'chmod 600 ~/.secrets/fleet-log.env'
+```
+
+Without it the device works the same and skips the check-ins.
 
 ## Dev loop
 

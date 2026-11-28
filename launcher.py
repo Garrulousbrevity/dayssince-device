@@ -22,11 +22,11 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
-from dayssince import config, display, fetch, pisugar, render, schedule, state
+from dayssince import config, display, fetch, fleetlog, pisugar, render, schedule, state
 
 REPO_DIR = os.path.dirname(os.path.realpath(__file__))
 HOLD_FILE = "/boot/firmware/dayssince-hold"
@@ -127,14 +127,15 @@ def git_pull() -> bool:
     return changed
 
 
-def update_panel(st: dict, battery: float | None, force: str | None = None) -> None:
+def update_panel(st: dict, battery: float | None, force: str | None = None) -> str:
     """Fetch and flash if the value changed (or `force` names a reason to flash
-    regardless). Failures are logged, never raised."""
+    regardless). Failures are logged, never raised. Returns what happened, for
+    the check-in: flashed | unchanged | failed | fetch-failed."""
     try:
         data = fetch.fetch_days_since()
     except fetch.FetchError as err:
         logger.warning("fetch failed, leaving panel as-is: %s", err)
-        return
+        return "fetch-failed"
     days = data["daysSince"]
     last_event = data.get("lastEvent") or None
     reporter = data.get("reporter")
@@ -157,7 +158,7 @@ def update_panel(st: dict, battery: float | None, force: str | None = None) -> N
             and reporter_key == st.get("last_drawn_reporter") \
             and st.get("last_render_version") == render.RENDER_VERSION:
         logger.info("daysSince=%d unchanged, skipping panel flash", days)
-        return
+        return "unchanged"
     why = ([", daily refresh"] if daily_refresh else []) + ([f", forced: {force}"] if force else [])
     logger.info("daysSince %s -> %d since %s (render v%d%s), flashing panel",
                 st.get("last_drawn_value"), days, since_key, render.RENDER_VERSION, "".join(why))
@@ -165,13 +166,14 @@ def update_panel(st: dict, battery: float | None, force: str | None = None) -> N
         display.flash_value(days, last_event, battery, reporter)
     except Exception as err:
         logger.error("panel flash failed: %s", err)
-        return
+        return "failed"
     st["last_drawn_value"] = days
     st["last_drawn_since"] = since_key
     st["last_drawn_reporter"] = reporter_key
     st["last_render_version"] = render.RENDER_VERSION
     st["last_flash_date"] = today
     state.save(st)
+    return "flashed"
 
 
 def read_battery() -> float | None:
@@ -180,6 +182,23 @@ def read_battery() -> float | None:
     except Exception as err:
         logger.warning("battery read failed: %s", err)
         return None
+
+
+def check_in(st: dict, plugged: bool, battery: float | None, panel_draw: str,
+             next_report_by: datetime, problems: list[str] | None = None) -> None:
+    """One report to the HQ fleet log (see dayssince/fleetlog.py). Never raises."""
+    try:
+        volts = pisugar.battery_volts()
+    except Exception:
+        volts = None
+    try:
+        level, message, metadata = fleetlog.build_report(
+            plugged=plugged, battery=battery, volts=volts,
+            wake_reason=st.get("last_wake_reason"), days_shown=st.get("last_drawn_value"),
+            panel_draw=panel_draw, next_report_by=next_report_by, problems=problems or [])
+        fleetlog.send(level, message, metadata)
+    except Exception as err:
+        logger.warning("check-in skipped: %s", err)
 
 
 def maybe_daily_pull(st: dict) -> None:
@@ -196,26 +215,31 @@ def field_mode(st: dict, force: str | None = None) -> None:
     # so the previously armed time will wake us; staying up just kills the
     # battery. (Seen in the wild: firmware rejects rtc_alarm_set while
     # auto_power_on is enabled — the two are mutually exclusive.)
+    problems = []
+    wake = schedule.next_wake(datetime.now().astimezone())
     try:
-        wake = schedule.next_wake(datetime.now().astimezone())
         pisugar.set_next_alarm(wake)
         st["next_wake"] = wake.isoformat()  # lets the next boot tell alarm from tap
         state.save(st)
     except Exception as err:
         logger.error("failed to arm RTC alarm (%s) — proceeding to shutdown; "
                      "the previously armed daily alarm should still wake us", err)
+        problems.append(f"RTC alarm not armed: {err}")
     battery = read_battery()
     if battery is not None:
         state.log_battery(st, datetime.now().astimezone().isoformat(), battery,
                           pisugar.battery_volts())
         state.save(st)
     maybe_daily_pull(st)
-    update_panel(st, battery, force)
+    drawn = update_panel(st, battery, force)
     if clock_synced():
         try:
             pisugar.sync_rtc_from_pi()
         except Exception as err:
             logger.warning("RTC sync failed: %s", err)
+    # Last, so the report carries this wake's outcome. It promises the next
+    # report at the alarm we just armed; missing it reads Down in HQ.
+    check_in(st, False, battery, drawn, wake, problems)
     # The mode decision was made at boot; if the charger arrived while this
     # cycle ran, shutting down puts a plugged-in device to sleep instead of
     # live-updating. Re-exec so main() re-decides — it will pick watch mode.
@@ -265,6 +289,8 @@ def watch_mode(st: dict, force: str | None = None) -> None:
     start_webhook_listener()
     last_pull = 0.0
     last_rtc_sync = 0.0
+    last_report = None
+    worst_draw = None  # worst panel outcome since the last check-in
     while True:
         now = time.monotonic()
         if pull_poke.is_set() or now - last_pull >= config.WATCH_PULL_INTERVAL_SECONDS:
@@ -273,8 +299,17 @@ def watch_mode(st: dict, force: str | None = None) -> None:
             if git_pull():
                 logger.info("re-exec with new code")
                 reexec()
-        update_panel(st, read_battery(), force)
+        battery = read_battery()
+        drawn = update_panel(st, battery, force)
         force = None  # only the first pass after a manual start is forced
+        rank = ["flashed", "unchanged", "fetch-failed", "failed"]
+        worst_draw = drawn if worst_draw is None or rank.index(drawn) > rank.index(worst_draw) else worst_draw
+        if last_report is None or now - last_report >= config.REPORT_INTERVAL_SECONDS:
+            # Promise the next report one interval (plus a loop pass) out.
+            due = datetime.now().astimezone() + timedelta(
+                seconds=config.REPORT_INTERVAL_SECONDS + config.WATCH_INTERVAL_SECONDS)
+            check_in(st, True, battery, worst_draw, due)
+            last_report, worst_draw = now, None
         if now - last_rtc_sync >= 3600 and clock_synced():
             try:
                 pisugar.sync_rtc_from_pi()
