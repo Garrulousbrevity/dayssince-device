@@ -18,6 +18,8 @@ PANEL_SWAP = os.environ.get("DAYSSINCE_PANEL_SWAP", "") not in ("", "0")
 # Battery (field) schedule: wake on quarter-hour wall-clock slots within this window.
 ACTIVE_START_HOUR = 9   # first slot 09:00
 ACTIVE_END_HOUR = 17    # last slot 17:00 (inclusive)
+# Weekend days (Mon=0): a single wake at ACTIVE_START_HOUR:00, no quarter-hours.
+WEEKEND_DAYS = (5, 6)
 
 # Plugged (dev/watch) mode
 WATCH_INTERVAL_SECONDS = 60

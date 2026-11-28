@@ -45,6 +45,21 @@ class NextWakeTests(unittest.TestCase):
     def test_just_after_midnight(self):
         self.assertEqual(next_wake(dt(0, 10)), dt(9, 0))
 
+    def test_friday_evening_sleeps_to_saturday_nine(self):
+        fri = dt(17, 0) + timedelta(days=2)  # 2026-07-03 is a Friday
+        self.assertEqual(next_wake(fri), dt(9, 0) + timedelta(days=3))
+
+    def test_weekend_wakes_once_at_nine(self):
+        sat_nine = dt(9, 0) + timedelta(days=3)  # Saturday 2026-07-04
+        self.assertEqual(next_wake(sat_nine - timedelta(hours=2)), sat_nine)
+        # After Saturday's 09:00 wake: no quarter-hours, straight to Sunday 09:00
+        self.assertEqual(next_wake(sat_nine), sat_nine + timedelta(days=1))
+        self.assertEqual(next_wake(sat_nine + timedelta(hours=3)), sat_nine + timedelta(days=1))
+        # Sunday's wake hands over to Monday's normal schedule
+        sun_nine = sat_nine + timedelta(days=1)
+        self.assertEqual(next_wake(sun_nine), sun_nine + timedelta(days=1))
+        self.assertEqual(next_wake(sun_nine + timedelta(days=1)), sun_nine + timedelta(days=1, minutes=15))
+
     def test_result_is_always_in_the_future(self):
         now = dt(8, 59, 59)
         self.assertGreater(next_wake(now), now)

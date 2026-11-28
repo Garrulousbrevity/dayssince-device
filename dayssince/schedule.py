@@ -2,8 +2,11 @@
 
 On battery the device wakes on quarter-hour wall-clock slots (:00/:15/:30/:45)
 between ACTIVE_START_HOUR:00 and ACTIVE_END_HOUR:00 inclusive, then sleeps
-until ACTIVE_START_HOUR:00 the next day. Pure function so it can be unit
-tested off-device.
+until ACTIVE_START_HOUR:00 the next day. On WEEKEND_DAYS it wakes once, at
+ACTIVE_START_HOUR:00 (Sean still visits the office on weekends, so the count
+should be current, but nobody needs it every 15 minutes). Every day's first
+wake is the same time of day, so the PiSugar's time-of-day alarm works
+unchanged. Pure function so it can be unit tested off-device.
 """
 
 from datetime import datetime, timedelta
@@ -22,7 +25,8 @@ def next_wake(now: datetime) -> datetime:
         slot += timedelta(minutes=15 - remainder if remainder else 15)
 
     start = slot.replace(hour=config.ACTIVE_START_HOUR, minute=0)
-    end = slot.replace(hour=config.ACTIVE_END_HOUR, minute=0)
+    end = start if slot.weekday() in config.WEEKEND_DAYS \
+        else slot.replace(hour=config.ACTIVE_END_HOUR, minute=0)
     if slot < start:
         return start
     if slot > end:

@@ -71,7 +71,8 @@ whether external power is connected (PiSugar `battery_power_plugged`):
   then once a day `git pull`, fetch `daysSince`, re-flash the panel **only if
   the value changed** (a full refresh takes ~15 s and wears the panel), and
   shut down. Wakes land on wall-clock quarter-hours (:00/:15/:30/:45) between
-  09:00 and 17:00; overnight it sleeps until 09:00.
+  09:00 and 17:00 on weekdays; overnight it sleeps until 09:00. Saturday and
+  Sunday get a single 09:00 wake (`WEEKEND_DAYS` in `config.py`).
 - **Plugged (dev/watch mode)**: stay up, poll every 60 s, `git pull` every
   5 min (re-exec on new code), and listen on `:8321` for a webhook poke that
   triggers an immediate pull. Unplugging drops straight into field mode.
