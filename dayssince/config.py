@@ -30,7 +30,10 @@ REPORT_INTERVAL_SECONDS = 300  # fleet-log check-in while plugged (every battery
 # HQ fleet-log check-in (dayssince/fleetlog.py). The credential lives only on
 # the Pi; without the file, check-ins are skipped.
 FLEET_LOG_ENV = os.environ.get("DAYSSINCE_FLEET_LOG_ENV", "/home/pi/.secrets/fleet-log.env")
-BATTERY_ALERT_PCT = 20  # HQ reads below this (on battery) as Degraded
+# HQ reads a battery below this (and not charging) as Down, which pushes at once.
+# Volts, not percent: on 2026-12-17 the cell died about 2 h after falling below
+# 3.65 V, still reading 25%.
+BATTERY_ALERT_V = 3.65
 
 # Minimum seconds of headroom when picking the next RTC alarm, so a slot that's
 # about to pass isn't scheduled while we're still shutting down.

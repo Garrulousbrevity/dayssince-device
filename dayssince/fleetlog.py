@@ -6,7 +6,7 @@ device's heartbeat and vital signs. Each report says when the next one is due
 (`next_report_by`): the next RTC wake on battery, a few minutes out while
 plugged in. A report that doesn't arrive by then (+30 min) reads Down, so a
 missed wake, a hang or a dead battery is noticed without the poller knowing
-the schedule. `battery_alert_pct` opts the battery into HQ's thresholds.
+the schedule. `battery_alert_v` opts the battery into HQ's low-battery alert.
 
 Credentials stay on the Pi, never in this public repo: config.FLEET_LOG_ENV
 holds FLEET_LOG_{USER,PASSWORD,CLIENT_ID,TOKEN_URL,URL} for the device's
@@ -40,7 +40,7 @@ def build_report(*, plugged: bool, battery: float | None, volts: float | None,
         "power_mode": "plugged" if plugged else "battery",
         "panel_draw": panel_draw,
         "next_report_by": next_report_by.isoformat(timespec="seconds"),
-        "battery_alert_pct": config.BATTERY_ALERT_PCT,
+        "battery_alert_v": config.BATTERY_ALERT_V,
     }
     if battery is not None:
         metadata["battery_pct"] = round(battery)

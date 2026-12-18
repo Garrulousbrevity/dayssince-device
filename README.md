@@ -116,8 +116,8 @@ count shown, what the panel did (`flashed` / `unchanged` / `failed` /
 it just armed, or ~6 minutes out while plugged in. HQ's health poller judges
 the device by that promise: a report more than 30 minutes overdue reads Down
 (a missed wake, a hang, a dead battery), a promised overnight gap reads
-Asleep, battery under `BATTERY_ALERT_PCT` (20) on battery or a failed draw
-reads Degraded. A failure here never delays shutdown.
+Asleep, a battery under `BATTERY_ALERT_V` (3.65 V) that isn't charging reads
+Down (so it pushes at once), a failed draw reads Degraded. A failure here never delays shutdown.
 
 **Emergency hold**: `touch /boot/firmware/dayssince-hold` (from SSH, or by
 mounting the SD card) makes the launcher exit without flashing or shutting

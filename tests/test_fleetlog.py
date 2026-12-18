@@ -29,7 +29,8 @@ class BuildReportTests(unittest.TestCase):
         self.assertEqual(md["power_mode"], "battery")
         self.assertEqual(md["battery_state"], "discharging")
         self.assertEqual(md["battery_pct"], "76")
-        self.assertEqual(md["battery_alert_pct"], str(config.BATTERY_ALERT_PCT))
+        self.assertEqual(md["battery_v"], "3.912")
+        self.assertEqual(md["battery_alert_v"], str(config.BATTERY_ALERT_V))
         self.assertIn("next report by Mon 09:00", message)
 
     def test_plugged_is_charging(self):
